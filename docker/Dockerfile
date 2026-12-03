@@ -65,5 +65,9 @@ COPY --from=build --chown=app:app --chmod=0555 /challenge-api/docker/entrypoint.
 RUN mkdir -p /challenge-api/reports \
     && chown app:app /challenge-api/reports
 
+# Public RDS roots for verified PostgreSQL connections.
+ADD --checksum=sha256:b1711d12bae51838581281e23b6cb97b1074016873b4dafc80ed14002462dd77 --chmod=0444 \
+    https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem /etc/ssl/certs/rds-us-east-1.pem
+
 USER app
 ENTRYPOINT ["/entrypoint.sh"]
