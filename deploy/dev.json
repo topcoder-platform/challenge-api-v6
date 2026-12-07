@@ -15,5 +15,10 @@
   "branch": "develop",
   "images": {
     "challenge-api-v6": "challenge-api-v6"
+  },
+  "devJwtParameters": {
+    "challenge-api-v6": [
+      "/config/common/global-appvar/JWT_ISSUER_POLICIES"
+    ]
   }
 }
