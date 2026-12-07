@@ -15,5 +15,8 @@
   "branch": "develop",
   "images": {
     "challenge-api-v6": "challenge-api-v6"
+  },
+  "imageUsers": {
+    "challenge-api-v6": "app"
   }
 }
