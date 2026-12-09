@@ -5,10 +5,11 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  terser@^5: 5.51.4
   fast-xml-parser@^5: 5.12.1
-  cross-spawn@^7: 7.1.0
+  cross-spawn@^7: 7.1.2
   effect@^3: 3.22.1
-  tc-core-library-js: github:topcoder-platform/tc-core-library-js#v4.0.0-rc.2
+  tc-core-library-js: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357
   baseline-browser-mapping: 2.11.0
   browserslist: 4.28.8
   proxy-addr: 2.0.8
@@ -29,7 +30,7 @@ overrides:
   brace-expansion@^5: 5.0.12
   fast-uri: 4.2.3
   body-parser@^2: 2.4.0
-  glob@>=9: 14.0.2
+  glob@>=9: 14.0.7
   minimatch@<9: file:tools/minimatch-compat
   minimatch@>=9: 11.0.8
   '@babel/core@<=7.29.0': 7.29.6
@@ -68,8 +69,8 @@ importers:
         specifier: 7.10.1
         version: 7.10.1(@typescript/typescript6@6.0.2)(prisma@7.10.1(@types/node@26.1.1)(@types/react@19.2.17)(@typescript/typescript6@6.0.2)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))
       '@topcoder/forums-api-v6':
-        specifier: github:topcoder-platform/forums-api-v6#35c64725c703d0649600a86e415ae81b23ba60ad&path:packages/forums-prisma-client
-        version: prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/35c64725c703d0649600a86e415ae81b23ba60ad#path:packages/forums-prisma-client
+        specifier: github:topcoder-platform/forums-api-v6#7edbf544043b7970b65e8a1941a8e04589b18b21&path:packages/forums-prisma-client
+        version: prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/7edbf544043b7970b65e8a1941a8e04589b18b21#path:packages/forums-prisma-client
       axios:
         specifier: 1.20.0
         version: 1.20.0(debug@4.4.3(supports-color@5.5.0))(supports-color@5.5.0)
@@ -118,6 +119,9 @@ importers:
       joi:
         specifier: 18.3.1
         version: 18.3.1
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
       json-rules-engine:
         specifier: ^7.3.1
         version: 7.3.1
@@ -152,8 +156,8 @@ importers:
         specifier: ^5.0.1
         version: 5.0.1(express@5.2.1(supports-color@5.5.0))
       tc-core-library-js:
-        specifier: github:topcoder-platform/tc-core-library-js#v4.0.0-rc.2
-        version: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/58de37670180e183e8378c3d203df0112a0414f6(supports-color@5.5.0)
+        specifier: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357
+        version: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357(supports-color@5.5.0)
       uuid:
         specifier: ^14.0.1
         version: 14.0.1
@@ -163,9 +167,6 @@ importers:
       xss:
         specifier: ^1.0.15
         version: 1.0.15
-      yamljs:
-        specifier: ^0.3.0
-        version: 0.3.0
     devDependencies:
       '@eslint/js':
         specifier: ^9.18.0
@@ -2163,8 +2164,8 @@ packages:
   create-require@1.1.1:
     resolution: {integrity: sha512-dcKFX3jn0MpIaXjisoRvexIJVEKzaq7z2rZKxf+MSr9TkdmHmsU4m2lcLojrj/FHl8mk5VxMmYA+ftRkP/3oKQ==}
 
-  cross-spawn@7.1.0:
-    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   cssfilter@0.0.10:
@@ -2651,9 +2652,6 @@ packages:
   fs-monkey@1.1.0:
     resolution: {integrity: sha512-QMUezzXWII9EV5aTFXW1UBVUO77wYPpjqIF8/AviUCThNeSYZykpoTixUeaNNBwmCev0AMDWMAni+f8Hxb1IFw==}
 
-  fs.realpath@1.0.0:
-    resolution: {integrity: sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==}
-
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -2718,13 +2716,9 @@ packages:
   glob-to-regexp@0.4.1:
     resolution: {integrity: sha512-lkX1HJXwyMcprw/5YUZc2s7DrpAiHB21/V+E1rHUrVNokkvB6bqMzT0VfV6/86ZNabt1k14YOIaT7nDvOX3Iiw==}
 
-  glob@14.0.2:
-    resolution: {integrity: sha512-vfMgTR2djMHPUchsJMLpZlYQvtjVL+mHpEr5wPpoCbQs2vr/FBNK+3Gnl9Ara1DSs4Aeg4eG9HiADb5/rkY/ZA==}
+  glob@14.0.7:
+    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
-
-  glob@7.2.3:
-    resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   globals@14.0.0:
     resolution: {integrity: sha512-oahGvuMGQlPw/ivIYBjVSrWAfWLBeku5tpPE2fOPLi+WHffIWbuh2tCjhyQhTBPMf5E9jDEH4FOmTYgYwbKwtQ==}
@@ -2832,10 +2826,6 @@ packages:
   indent-string@4.0.0:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
     engines: {node: '>=8'}
-
-  inflight@1.0.6:
-    resolution: {integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==}
-    deprecated: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
@@ -3477,10 +3467,6 @@ packages:
     resolution: {integrity: sha512-enSlaiat05iasnzmgNxRj8reFdj3puY2QpNgP1aPIaVfT6nn9ICuPoFlKHk8EN22HcwewshO+mN2DGbkCEOtqQ==}
     engines: {node: '>=14.0.0'}
 
-  path-is-absolute@1.0.1:
-    resolution: {integrity: sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==}
-    engines: {node: '>=0.10.0'}
-
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
     engines: {node: '>=8'}
@@ -3608,8 +3594,8 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
-  prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/35c64725c703d0649600a86e415ae81b23ba60ad#path:packages/forums-prisma-client:
-    resolution: {gitHosted: true, integrity: sha512-RzY6dU9okzIsLI0HJAp4upTY2088x1lS+zFxYD1KwV8GUBNi/V9L526qAMb7rGOdmKcCaiEhH7E2QCnDQv2M4g==, path: packages/forums-prisma-client, tarball: https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/35c64725c703d0649600a86e415ae81b23ba60ad}
+  prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/7edbf544043b7970b65e8a1941a8e04589b18b21#path:packages/forums-prisma-client:
+    resolution: {gitHosted: true, integrity: sha512-w6kO+Kh/ZKvSyyTMjb8PazY/o51195dEE/mtGhy27GLA77tJ3tu99cfBxbbhAoSNVOnaZQYfSdwVf1auKM31SQ==, path: packages/forums-prisma-client, tarball: https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/7edbf544043b7970b65e8a1941a8e04589b18b21}
     version: 7.10.1
 
   prisma@7.10.1:
@@ -3987,9 +3973,9 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tc-core-library-js@https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/58de37670180e183e8378c3d203df0112a0414f6:
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/58de37670180e183e8378c3d203df0112a0414f6}
-    version: 4.0.0-rc.2
+  tc-core-library-js@https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357:
+    resolution: {integrity: sha512-6Cx3QMnGU0fwNQHX3ix714U/XPs04js8cMJ4Ojge0S+QGGaPnUawttOKmR+Zu6o7vs+IZt3g2XjlplQme3h1TQ==, tarball: https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357}
+    version: 4.0.0-rc.4
     engines: {node: '>=22.13'}
 
   terser-webpack-plugin@5.6.1:
@@ -4035,8 +4021,8 @@ packages:
       uglify-js:
         optional: true
 
-  terser@5.49.0:
-    resolution: {integrity: sha512-SNiDnXyHSrxVcIOtVbULzcTmniUiwcV7Nwdyj1twVubeTmbjoa8p69KKDpfkdoOavuM4/GRm1+ykI8qqnavHoA==}
+  terser@5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -4329,10 +4315,6 @@ packages:
 
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
-
-  yamljs@0.3.0:
-    resolution: {integrity: sha512-C/FsVVhht4iPQYXOInoxUM/1ELSf9EsgKH34FofQOp6hwCPrW4vG4w5++TED3xRUo8gD7l0P1J1dLlDYzODsTQ==}
-    hasBin: true
 
   yargs-parser@18.1.3:
     resolution: {integrity: sha512-o50j0JeToy/4K6OZcaQmW6lyXXKhq7csREXcDwk2omFPJEwUNOVtJKvmDr9EI1fAJZUyZcRF7kxGBWmRXudrCQ==}
@@ -6836,7 +6818,7 @@ snapshots:
 
   create-require@1.1.1: {}
 
-  cross-spawn@7.1.0:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -7105,7 +7087,7 @@ snapshots:
       '@types/estree': 1.0.9
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@5.5.0)
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0
@@ -7357,12 +7339,12 @@ snapshots:
 
   foreground-child@2.0.0:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.2
       signal-exit: 3.0.7
 
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   fork-ts-checker-webpack-plugin@9.1.0(@typescript/typescript6@6.0.2)(webpack@5.106.2):
@@ -7412,8 +7394,6 @@ snapshots:
 
   fs-monkey@1.1.0:
     optional: true
-
-  fs.realpath@1.0.0: {}
 
   fsevents@2.3.3:
     optional: true
@@ -7470,20 +7450,11 @@ snapshots:
 
   glob-to-regexp@0.4.1: {}
 
-  glob@14.0.2:
+  glob@14.0.7:
     dependencies:
       minimatch: 11.0.8
       minipass: 7.1.3
       path-scurry: 3.0.0
-
-  glob@7.2.3:
-    dependencies:
-      fs.realpath: 1.0.0
-      inflight: 1.0.6
-      inherits: 2.0.4
-      minimatch: '@topcoder/minimatch-compat@file:tools/minimatch-compat'
-      once: 1.4.0
-      path-is-absolute: 1.0.1
 
   globals@14.0.0: {}
 
@@ -7569,11 +7540,6 @@ snapshots:
   imurmurhash@0.1.4: {}
 
   indent-string@4.0.0: {}
-
-  inflight@1.0.6:
-    dependencies:
-      once: 1.4.0
-      wrappy: 1.0.2
 
   inherits@2.0.4: {}
 
@@ -7725,7 +7691,7 @@ snapshots:
   istanbul-lib-processinfo@3.0.1:
     dependencies:
       archy: 1.0.0
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.2
       istanbul-lib-coverage: 3.2.2
       p-map: 3.0.0
       rimraf: 6.1.3
@@ -8017,7 +7983,7 @@ snapshots:
       diff: 8.0.4
       escape-string-regexp: 4.0.0
       find-up: 5.0.0
-      glob: 14.0.2
+      glob: 14.0.7
       he: 1.2.0
       is-path-inside: 3.0.3
       js-yaml: 4.3.2
@@ -8127,7 +8093,7 @@ snapshots:
       find-up: 4.1.0
       foreground-child: 3.3.1
       get-package-type: 0.1.0
-      glob: 14.0.2
+      glob: 14.0.7
       istanbul-lib-coverage: 3.2.2
       istanbul-lib-hook: 3.0.0
       istanbul-lib-instrument: 6.0.3(supports-color@5.5.0)
@@ -8255,8 +8221,6 @@ snapshots:
 
   path-expression-matcher@1.6.2: {}
 
-  path-is-absolute@1.0.1: {}
-
   path-key@3.1.1: {}
 
   path-scurry@3.0.0:
@@ -8362,7 +8326,7 @@ snapshots:
 
   prettier@3.7.4: {}
 
-  prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/35c64725c703d0649600a86e415ae81b23ba60ad#path:packages/forums-prisma-client:
+  prisma-client-8b145d316a03460c3572ad5af2d2d6742bd79e4fbf9dcb2b8e29bca301f35781@https://codeload.github.com/topcoder-platform/forums-api-v6/tar.gz/7edbf544043b7970b65e8a1941a8e04589b18b21#path:packages/forums-prisma-client:
     dependencies:
       '@prisma/client-runtime-utils': 7.10.1
 
@@ -8485,7 +8449,7 @@ snapshots:
 
   rimraf@6.1.3:
     dependencies:
-      glob: 14.0.2
+      glob: 14.0.7
       package-json-from-dist: 1.0.1
 
   robust-predicates@3.0.3: {}
@@ -8668,7 +8632,7 @@ snapshots:
 
   spawn-wrap@3.0.0:
     dependencies:
-      cross-spawn: 7.1.0
+      cross-spawn: 7.1.2
       foreground-child: 2.0.0
       is-windows: 1.0.2
       make-dir: 3.1.0
@@ -8777,7 +8741,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tc-core-library-js@https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/58de37670180e183e8378c3d203df0112a0414f6(supports-color@5.5.0):
+  tc-core-library-js@https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357(supports-color@5.5.0):
     dependencies:
       '@types/jsonwebtoken': 9.0.10
       jsonwebtoken: 9.0.3
@@ -8790,10 +8754,10 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.3.3
-      terser: 5.49.0
+      terser: 5.51.4
       webpack: 5.106.2
 
-  terser@5.49.0:
+  terser@5.51.4:
     dependencies:
       '@jridgewell/source-map': 0.3.11
       acorn: 8.17.0
@@ -8803,7 +8767,7 @@ snapshots:
   test-exclude@8.0.0:
     dependencies:
       '@istanbuljs/schema': 0.1.3
-      glob: 14.0.2
+      glob: 14.0.7
       minimatch: 11.0.8
 
   text-hex@1.0.0: {}
@@ -9137,11 +9101,6 @@ snapshots:
   yallist@3.1.1: {}
 
   yallist@4.0.0: {}
-
-  yamljs@0.3.0:
-    dependencies:
-      argparse: 1.0.10
-      glob: 7.2.3
 
   yargs-parser@18.1.3:
     dependencies:

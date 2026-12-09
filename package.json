@@ -66,7 +66,7 @@
     "@nestjs/platform-express": "12.6.3",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "@topcoder/forums-api-v6": "github:topcoder-platform/forums-api-v6#35c64725c703d0649600a86e415ae81b23ba60ad&path:packages/forums-prisma-client",
+    "@topcoder/forums-api-v6": "github:topcoder-platform/forums-api-v6#7edbf544043b7970b65e8a1941a8e04589b18b21&path:packages/forums-prisma-client",
     "axios": "^1.20.0",
     "axios-retry": "^4.5.0",
     "bluebird": "^3.7.2",
@@ -94,11 +94,11 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
-    "tc-core-library-js": "https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c2df92b2227089909ab6e229df0ec6b658bb431a",
+    "tc-core-library-js": "https://codeload.github.com/topcoder-platform/tc-core-library-js/tar.gz/c7c8fab502b7152dd06b1ce46cdb703e0e13b357",
     "uuid": "^14.0.1",
     "winston": "^3.18.3",
     "xss": "^1.0.15",
-    "yamljs": "^0.3.0"
+    "js-yaml": "4.3.2"
   },
   "engines": {
     "node": "26.13.1"

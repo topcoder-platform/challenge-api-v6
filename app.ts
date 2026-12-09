@@ -17,9 +17,10 @@ const logger = require("./src/common/logger");
 
 const interceptor = require("express-interceptor");
 const fileUpload = require("express-fileupload");
-const YAML = require("yamljs");
+const { readFileSync } = require("node:fs");
+const YAML = require("js-yaml");
 const swaggerUi = require("swagger-ui-express");
-const challengeAPISwaggerDoc = YAML.load("./docs/swagger.yaml");
+const challengeAPISwaggerDoc = YAML.load(readFileSync("./docs/swagger.yaml", "utf8"));
 const { withAuthMetadata } = require("./src/common/swagger");
 const challengeAPIWithAuthDoc = withAuthMetadata(challengeAPISwaggerDoc);
 const { ForbiddenError } = require("./src/common/errors");

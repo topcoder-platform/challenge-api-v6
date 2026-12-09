@@ -92,9 +92,9 @@ describe('route JWT configuration', () => {
     assert.equal(result.user.isMachine, true);
   });
 
-  it('retains legacy HS256 human tokens without an audience', async () => {
+  it('rejects implicit HS256 human tokens without an audience', async () => {
     const token = jwt.sign({ emailVerified: true, userId: '42', roles: ['User'] }, secret, { issuer, expiresIn: 300 });
-    assert.equal((await verify(token)).status, 200);
+    assert.equal((await verify(token)).status, 401);
   });
 
   it('rejects an untrusted audience', async () => {
