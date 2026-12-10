@@ -3,6 +3,7 @@
  */
 const HttpStatus = require("http-status-codes");
 const service = require("../services/ChallengeService");
+const { winnerDetails } = require("../services/WinnerDetailsService");
 const helper = require("../common/helper");
 const logger = require("../common/logger");
 
@@ -76,6 +77,14 @@ async function getChallenge(req, res) {
     req.query.checkIfExists,
   );
   res.send(result);
+}
+
+/** Return only released winners and enrich them with the viewer's own Review API access. */
+async function getWinnerDetails(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  const challenge = await service.getPublishedWinnerContext(req.authUser, req.params.challengeId);
+  const authorization = req.authUser?.userId ? req.headers.authorization : undefined;
+  res.send(await winnerDetails(challenge, authorization));
 }
 
 /**
@@ -162,6 +171,7 @@ module.exports = {
   searchChallenges,
   createChallenge,
   getChallenge,
+  getWinnerDetails,
   updateChallenge,
   deleteChallenge,
   getChallengeStatistics,

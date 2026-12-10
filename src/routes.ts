@@ -108,6 +108,13 @@ module.exports = {
       scopes: [DELETE, ALL],
     },
   },
+  "/challenges/:challengeId/winner-details": {
+    get: {
+      controller: "ChallengeController",
+      method: "getWinnerDetails",
+      scopes: [READ, ALL],
+    },
+  },
   "/challenges/:challengeId/advance-phase": {
     post: {
       controller: "ChallengeController",

@@ -3496,6 +3496,35 @@ getChallenge.schema = {
   checkIfExists: Joi.boolean(),
 };
 
+/** Load the access-control fields and the published placement data needed for the Winners tab. */
+async function getPublishedWinnerContext(currentUser, id) {
+  const challenge = await prisma.challenge.findUnique({
+    where: { id },
+    select: {
+      id: true, status: true, groups: true, projectId: true, tags: true,
+      taskIsTask: true, taskIsAssigned: true, taskMemberId: true,
+      type: { select: { id: true, name: true } },
+      track: { select: { name: true } },
+      phases: { select: { name: true, isOpen: true, scheduledStartDate: true } },
+      winners: {
+        where: { type: PrizeSetTypeEnum.PLACEMENT },
+        orderBy: { placement: "asc" },
+        select: { userId: true, handle: true, placement: true },
+      },
+      prizeSets: {
+        where: { type: PrizeSetTypeEnum.PLACEMENT },
+        select: { type: true, prizes: { orderBy: { value: "desc" }, select: { type: true, value: true } } },
+      },
+    },
+  });
+  if (!challenge) throw new errors.NotFoundError(`Challenge of id ${id} is not found.`);
+  await helper.ensureUserCanViewChallenge(currentUser, challenge);
+  // Before completion only checkpoint awards can be published, on their own surface.
+  if (challenge.status !== ChallengeStatusEnum.COMPLETED) challenge.winners = [];
+  return challenge;
+}
+getPublishedWinnerContext.schema = { currentUser: Joi.any(), id: Joi.id() };
+
 /**
  * Get challenge statistics
  * @param {Object} currentUser the user who perform operation
@@ -6230,6 +6259,7 @@ module.exports = {
   updateChallenge,
   deleteChallenge,
   getChallengeStatistics,
+  getPublishedWinnerContext,
   sendNotifications,
   advancePhase,
   closeMarathonMatch,
