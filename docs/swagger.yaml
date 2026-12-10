@@ -714,6 +714,50 @@ paths:
           description: Internal Server Error
           schema:
             $ref: "#/definitions/ErrorModel"
+  /challenges/{challengeId}/winner-details:
+    get:
+      tags: [Challenges]
+      summary: Get published placement winners for the Winners tab
+      description: Returns winners in placement order. Signed-in callers may receive released final scores according to their Review API access. Optional enrichment fields are omitted when unavailable.
+      parameters:
+        - $ref: "#/parameters/app-version"
+        - name: challengeId
+          in: path
+          required: true
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Published placement winners, or an empty list before publication.
+          schema:
+            type: object
+            required: [status, track, showFinalScores, winners]
+            properties:
+              status: { type: string }
+              track: { type: string }
+              showFinalScores: { type: boolean }
+              winners:
+                type: array
+                items:
+                  type: object
+                  required: [userId, handle, placement]
+                  properties:
+                    userId: { type: string }
+                    handle: { type: string }
+                    placement: { type: integer }
+                    photoURL: { type: string }
+                    rating: { type: number }
+                    wins: { type: integer }
+                    finalScore: { type: number }
+                    prize:
+                      type: object
+                      properties:
+                        type: { type: string }
+                        value: { type: number }
+        "403":
+          description: Caller cannot view this challenge.
+        "404":
+          description: Challenge not found.
   /challenges/{challengeId}/close-marathon-match:
     post:
       tags:

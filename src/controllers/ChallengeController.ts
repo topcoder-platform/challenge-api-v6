@@ -78,6 +78,12 @@ async function getChallenge(req, res) {
   res.send(result);
 }
 
+/** Return only released winners and enrich them with the viewer's own Review API access. */
+async function getWinnerDetails(req, res) {
+  res.set("Cache-Control", "private, no-store");
+  res.send(await service.getWinnerDetails(req.authUser, req.params.challengeId, req.headers.authorization));
+}
+
 /**
  * Get challenge statistics
  * @param {Object} req the request
@@ -162,6 +168,7 @@ module.exports = {
   searchChallenges,
   createChallenge,
   getChallenge,
+  getWinnerDetails,
   updateChallenge,
   deleteChallenge,
   getChallengeStatistics,
