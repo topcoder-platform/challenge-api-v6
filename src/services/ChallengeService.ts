@@ -38,7 +38,6 @@ const {
   ReviewOpportunityTypeEnum,
 } = require("../common/prisma");
 const prisma = getClient();
-const { winnerDetails } = require("./WinnerDetailsService");
 
 const BILLING_MARKUP_COPILOT_ROLES = new Set(["copilot", "connect copilot"]);
 const BILLING_MARKUP_VISIBLE_ROLES = new Set([
@@ -3498,7 +3497,7 @@ getChallenge.schema = {
 };
 
 /** Load the access-control fields and the published placement data needed for the Winners tab. */
-async function getWinnerDetails(currentUser, id, userToken) {
+async function getPublishedWinnerContext(currentUser, id) {
   const challenge = await prisma.challenge.findUnique({
     where: { id },
     select: {
@@ -3522,9 +3521,9 @@ async function getWinnerDetails(currentUser, id, userToken) {
   await helper.ensureUserCanViewChallenge(currentUser, challenge);
   // Before completion only checkpoint awards can be published, on their own surface.
   if (challenge.status !== ChallengeStatusEnum.COMPLETED) challenge.winners = [];
-  return winnerDetails(challenge, currentUser?.userId ? userToken : undefined);
+  return challenge;
 }
-getWinnerDetails.schema = { currentUser: Joi.any(), id: Joi.id(), userToken: Joi.string().optional() };
+getPublishedWinnerContext.schema = { currentUser: Joi.any(), id: Joi.id() };
 
 /**
  * Get challenge statistics
@@ -6260,7 +6259,7 @@ module.exports = {
   updateChallenge,
   deleteChallenge,
   getChallengeStatistics,
-  getWinnerDetails,
+  getPublishedWinnerContext,
   sendNotifications,
   advancePhase,
   closeMarathonMatch,

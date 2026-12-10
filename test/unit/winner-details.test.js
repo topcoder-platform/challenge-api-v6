@@ -145,12 +145,26 @@ describe("published winner details", () => {
 
 describe("winner details route", () => {
   const id = "dc48ea71-f38e-4b92-9875-9b8ac290aca7";
-  let queries, previousFind, previousAccess, service, helper, prisma;
+  let queries, previousFind, previousAccess, controller, helper, prisma;
+  async function request(authUser) {
+    let body;
+    await controller.getWinnerDetails(
+      { authUser, params: { challengeId: id }, headers: { authorization: viewer } },
+      {
+        set: (field, value) =>
+          assert.deepEqual([field, value], ["Cache-Control", "private, no-store"]),
+        send: (result) => {
+          body = result;
+        },
+      },
+    );
+    return body;
+  }
   before(() => {
     require("../../app-bootstrap");
     helper = require("../../src/common/helper");
     prisma = require("../../src/common/prisma").getClient();
-    service = require("../../src/services/ChallengeService");
+    controller = require("../../src/controllers/ChallengeController");
     previousFind = prisma.challenge.findUnique;
     previousAccess = helper.ensureUserCanViewChallenge;
   });
@@ -174,10 +188,7 @@ describe("winner details route", () => {
       assert.equal(resource, challenge);
       throw new Error("challenge access denied");
     };
-    await assert.rejects(
-      service.getWinnerDetails({ userId: "7" }, id, viewer),
-      /challenge access denied/,
-    );
+    await assert.rejects(request({ userId: "7" }), /challenge access denied/);
     assert.deepEqual(queries, []);
   });
 
@@ -191,7 +202,7 @@ describe("winner details route", () => {
     helper.ensureUserCanViewChallenge = async () => {
       checked = true;
     };
-    assert.deepEqual(await service.getWinnerDetails(undefined, id), {
+    assert.deepEqual(await request(undefined), {
       status: "ACTIVE",
       track: "Data Science",
       showFinalScores: false,
@@ -203,7 +214,7 @@ describe("winner details route", () => {
 
   it("returns not found for a missing challenge", async () => {
     prisma.challenge.findUnique = async () => null;
-    await assert.rejects(service.getWinnerDetails(undefined, id), /not found/);
+    await assert.rejects(request(undefined), /not found/);
     assert.deepEqual(queries, []);
   });
 });
