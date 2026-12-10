@@ -1,5 +1,11 @@
 # challenge-api-v6 — Data flow and classification
 
+## Personally identifiable information (PII)
+
+**Competition records.** Winner rows link a member’s handle and user ID to a challenge and placement. Challenge allowlists associate user IDs with eligibility for a particular challenge. A published result identifies the winner; an unpublished result or private eligibility list requires restricted handling. [schema.prisma](../prisma/schema.prisma)
+
+**Notifications.** Challenge lifecycle notifications use the creator’s email address as a recipient. Keep addresses and notification payloads out of public challenge descriptions and incident examples. [ChallengeService.ts](../src/services/ChallengeService.ts)
+
 ## Data in motion
 
 Resolve the route and caller, validate the challenge mutation and apply its domain constraints. Persist the challenge with affected phase or associated records. Following a change, downstream scheduling and discovery consume lifecycle events. Compare the current challenge revision and phase state with consumer observations when tracing propagation.
