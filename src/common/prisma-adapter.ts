@@ -46,8 +46,21 @@ export const createPostgresAdapter = (
 
   const schema = getPostgresSchema(connectionString);
 
+  if (!schema) {
+    return new PrismaPg({ connectionString });
+  }
+
+  // Prisma qualifies generated queries. Raw SQL relies on the session search path.
   return new PrismaPg(
-    { connectionString },
-    schema ? { schema } : undefined,
+    {
+      connectionString,
+      onConnect: async (client) => {
+        await client.query(
+          "SELECT pg_catalog.set_config('search_path', pg_catalog.quote_ident($1), false)",
+          [schema],
+        );
+      },
+    },
+    { schema },
   );
 };
