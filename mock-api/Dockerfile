@@ -55,4 +55,10 @@ COPY --from=build --chown=app:app /challenge-api/mock-api/config ./mock-api/conf
 
 USER app
 WORKDIR /challenge-api/mock-api
+
+# The mock has no ECS probe or health route; /v5/resource-roles is a static
+# endpoint that needs no database, so a 2xx proves the HTTP server is serving.
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=30s \
+    CMD ["node", "-e", "const r=require('node:http').get('http://127.0.0.1:'+(process.env.PORT||4000)+'/v5/resource-roles',r=>{r.resume();process.exit(r.statusCode>=200&&r.statusCode<300?0:1)});r.setTimeout(4000,()=>{r.destroy();process.exit(1)});r.on('error',()=>process.exit(1))"]
+
 CMD ["node", "app.js"]
