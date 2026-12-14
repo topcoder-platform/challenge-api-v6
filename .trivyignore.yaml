@@ -1,0 +1,68 @@
+# License findings come from the standalone npm lockfiles of the data-migration
+# scripts and the local mock API. Neither package declares its own license, so
+# Trivy reports every dependency license. Each entry is scoped to the lockfile(s)
+# where the license actually appears.
+#
+# Non-permissive or unusual licenses were reviewed individually:
+# - EPL-2.0: elkjs@0.11.1, reached only via @prisma/studio-core from the
+#   `prisma` CLI devDependency (marked devOptional in the lockfile). It is not
+#   imported by the migration code and is not shipped in any image.
+# - BlueOak-1.0.0: a permissive license used by isaacs packages (glob,
+#   minimatch, minipass, path-scurry, lru-cache, @isaacs/nonrecursive-glob-match),
+#   all dev-only (`dev: true`) dependencies of Jest.
+licenses:
+  - id: "MIT"
+    paths:
+      - "data-migration/package-lock.json"
+      - "mock-api/package-lock.json"
+    statement: "MIT is a permissive license approved for project dependencies."
+  - id: "ISC"
+    paths:
+      - "data-migration/package-lock.json"
+      - "mock-api/package-lock.json"
+    statement: "ISC is a permissive license approved for project dependencies."
+  - id: "BSD-3-Clause"
+    paths:
+      - "data-migration/package-lock.json"
+      - "mock-api/package-lock.json"
+    statement: "BSD-3-Clause is a permissive license approved for project dependencies."
+  - id: "Apache-2.0"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "Apache-2.0 is a permissive license approved for project dependencies."
+  - id: "BSD-2-Clause"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "BSD-2-Clause is a permissive license approved for project dependencies."
+  - id: "0BSD"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "0BSD is a permissive, public-domain-equivalent license approved for project dependencies."
+  - id: "Unlicense"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "The Unlicense is a public-domain dedication approved for project dependencies."
+  - id: "CC-BY-4.0"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "CC-BY-4.0 covers caniuse-lite browser data used only by the dev-only Jest/Babel toolchain."
+  - id: "MIT and ISC"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "Both MIT and ISC are permissive licenses approved for project dependencies."
+  - id: "(MIT OR Apache-2.0)"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "Either permissive option (MIT or Apache-2.0) is approved for project dependencies."
+  - id: "(MIT OR CC0-1.0)"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "Either permissive option (MIT or CC0-1.0) is approved for project dependencies."
+  - id: "BlueOak-1.0.0"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "Permissive license on isaacs packages (glob, minimatch, minipass, path-scurry, lru-cache) used only by the dev-only Jest toolchain."
+  - id: "EPL-2.0"
+    paths:
+      - "data-migration/package-lock.json"
+    statement: "elkjs is pulled in only by the Prisma CLI's Studio UI (devOptional); it is never imported or redistributed by the migration scripts."
