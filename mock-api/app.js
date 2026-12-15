@@ -8,6 +8,8 @@ const config = require('config')
 const winston = require('winston')
 const _ = require('lodash')
 const { v4: uuid } = require('uuid');
+const crypto = require('crypto')
+const jwt = require('jsonwebtoken')
 
 let prisma
 
@@ -381,10 +383,42 @@ app.get('/v6/reviewSummations', (req, res) => {
   })
 })
 
+/**
+ * Builds the M2M access token returned by the mock Auth0 endpoint.
+ *
+ * The token is signed at runtime so no credential is stored in source. It is
+ * signed with AUTH_SECRET when the API under test shares that secret with the
+ * mock; otherwise a per-process random secret is used.
+ *
+ * @returns {string} an HS256 client-credentials JWT with full challenge scopes
+ */
+function buildMockM2MToken() {
+  const secret = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex')
+  return jwt.sign({
+    isMachine: true,
+    scope: [
+      'all:challenges',
+      'all:challenge_types',
+      'all:challenge_settings',
+      'read:challenge_audit_logs',
+      'all:challenge_phases',
+      'all:timeline_templates',
+      'all:challenge_attachments',
+      'all:challenge_type_timeline_templates'
+    ].join(' '),
+    gty: 'client-credentials'
+  }, secret, {
+    algorithm: 'HS256',
+    issuer: 'https://topcoder-dev.auth0.com/',
+    audience: 'https://m2m.topcoder-dev.com/',
+    subject: 'mock-api@clients',
+    expiresIn: '24h'
+  })
+}
+
 app.post('/v5/auth0', (req, res) => {
   winston.info('Received Auth0 request')
-  // return config/test.js#M2M_FULL_ACCESS_TOKEN
-  res.status(200).json({ access_token: 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJodHRwczovL3RvcGNvZGVyLWRldi5hdXRoMC5jb20vIiwic3ViIjoiZW5qdzE4MTBlRHozWFR3U08yUm4yWTljUVRyc3BuM0JAY2xpZW50cyIsImF1ZCI6Imh0dHBzOi8vbTJtLnRvcGNvZGVyLWRldi5jb20vIiwiaWF0IjoxNTUwOTA2Mzg4LCJleHAiOjE4ODA5OTI3ODgsImF6cCI6ImVuancxODEwZUR6M1hUd1NPMlJuMlk5Y1FUcnNwbjNCIiwiaXNNYWNoaW5lIjp0cnVlLCJzY29wZSI6ImFsbDpjaGFsbGVuZ2VzIGFsbDpjaGFsbGVuZ2VfdHlwZXMgYWxsOmNoYWxsZW5nZV9zZXR0aW5ncyByZWFkOmNoYWxsZW5nZV9hdWRpdF9sb2dzIGFsbDpjaGFsbGVuZ2VfcGhhc2VzIGFsbDp0aW1lbGluZV90ZW1wbGF0ZXMgYWxsOmNoYWxsZW5nZV9hdHRhY2htZW50cyBhbGw6Y2hhbGxlbmdlX3R5cGVfdGltZWxpbmVfdGVtcGxhdGVzIiwiZ3R5IjoiY2xpZW50LWNyZWRlbnRpYWxzIn0.On-x52qiJJyaLfljBUOYCU1bHWTy9I4CLIIJVyFS-l4' })
+  res.status(200).json({ access_token: buildMockM2MToken() })
 })
 
 app.use((req, res) => {

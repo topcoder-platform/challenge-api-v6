@@ -6,7 +6,7 @@ This microservice provides access and interaction with all sorts of Challenge da
 
 ### Deployment status
 
-Dev: [![CircleCI](https://circleci.com/gh/topcoder-platform/challenge-api/tree/develop.svg?style=svg)](https://circleci.com/gh/topcoder-platform/challenge-api/tree/develop) Prod: [![CircleCI](https://circleci.com/gh/topcoder-platform/challenge-api/tree/master.svg?style=svg)](https://circleci.com/gh/topcoder-platform/challenge-api/tree/master)
+Dev: [![CircleCI](https://circleci.com/gh/topcoder-platform/challenge-api-v6/tree/develop.svg?style=svg)](https://circleci.com/gh/topcoder-platform/challenge-api-v6/tree/develop) Prod: [![CircleCI](https://circleci.com/gh/topcoder-platform/challenge-api-v6/tree/master.svg?style=svg)](https://circleci.com/gh/topcoder-platform/challenge-api-v6/tree/master)
 
 ## Swagger definition
 
@@ -442,3 +442,7 @@ continue after JWT verification.
 
 Protected and optional-authentication routes share one authenticator instance,
 including its bounded JWKS cache.
+
+## Production technical and security runbook
+
+[Service overview and runbook contents](docs/runbook-01-service-overview.md)
