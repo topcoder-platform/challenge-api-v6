@@ -77,3 +77,6 @@ test.js
 # Infrastructure definitions and detailed AWS inventories are maintained privately.
 /deploy/iam/
 /deploy/*-baseline.json
+
+# Never commit environment files with real values (see docs/runbook-07-secrets-certificates.md)
+docs/*.env
