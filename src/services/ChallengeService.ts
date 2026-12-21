@@ -759,6 +759,67 @@ async function userCanApproveChallengeBudget(currentUser, challengeOrProjectId) 
   return helper.userHasProjectManagerAccess(projectId, currentUser);
 }
 
+// Bounds the concurrent projects-api lookups made for one pending-approval search.
+const PENDING_APPROVAL_PROJECT_CHECK_CONCURRENCY = 10;
+
+/**
+ * Resolves the projects whose pending-approval challenges the caller may list.
+ *
+ * Only callers who can approve a challenge budget (admins, M2M tokens and
+ * project managers) may list challenges that are waiting for budget approval.
+ * Admin and M2M callers are unrestricted. Other callers must scope the search
+ * with `projectId` or `projectIds`, and the scope is narrowed to the projects
+ * they manage.
+ *
+ * @param {Object|undefined} currentUser Authenticated caller, or `undefined` for anonymous requests.
+ * @param {Object} criteria Validated search criteria.
+ * @returns {Promise<Array<number>|null>} `null` when no restriction applies; otherwise the
+ * managed project ids to filter on, which is empty when the caller can approve none of them.
+ * @throws This function does not intentionally throw; project lookup failures deny access.
+ * @remarks Used by `searchChallenges` so the Budget Approvals list is not readable by
+ * users who cannot act on it (PM-6896).
+ */
+async function getPendingApprovalSearchProjectIds(currentUser, criteria) {
+  if (
+    normalizeApprovalStatus(_.get(criteria, "approvalStatus")) !==
+    CHALLENGE_APPROVAL_STATUS.PENDING_APPROVAL
+  ) {
+    return null;
+  }
+
+  if (currentUser && (currentUser.isMachine || hasAdminRole(currentUser))) {
+    return null;
+  }
+
+  if (!currentUser) {
+    return [];
+  }
+
+  const requestedProjectIds = _.uniq(
+    _.compact([
+      _.get(criteria, "projectId"),
+      ...(Array.isArray(_.get(criteria, "projectIds")) ? criteria.projectIds : []),
+    ]).map((projectId) => Number(projectId)),
+  ).filter((projectId) => Number.isInteger(projectId) && projectId > 0);
+
+  const managedProjectIds = [];
+  for (const projectIdChunk of _.chunk(
+    requestedProjectIds,
+    PENDING_APPROVAL_PROJECT_CHECK_CONCURRENCY,
+  )) {
+    const accessResults = await Promise.all(
+      projectIdChunk.map((projectId) => userCanApproveChallengeBudget(currentUser, projectId)),
+    );
+    projectIdChunk.forEach((projectId, index) => {
+      if (accessResults[index]) {
+        managedProjectIds.push(projectId);
+      }
+    });
+  }
+
+  return managedProjectIds;
+}
+
 function compareStatusSortValues(aStatusValue, bStatusValue) {
   const normalizedA = normalizeStatusSortValue(aStatusValue);
   const normalizedB = normalizeStatusSortValue(bStatusValue);
@@ -1891,6 +1952,16 @@ async function searchChallenges(currentUser, criteria) {
     // best-effort logging; don't block on serialization issues
     logger.info("SearchChallenges filter: <unable to serialize criteria>");
   }
+
+  // Challenges awaiting budget approval are only listed to callers who can approve them.
+  const pendingApprovalProjectIds = await getPendingApprovalSearchProjectIds(
+    currentUser,
+    criteria,
+  );
+  if (pendingApprovalProjectIds && pendingApprovalProjectIds.length === 0) {
+    return { total: 0, page, perPage, result: [] };
+  }
+
   if (!_.isUndefined(criteria.legacyId) && !resourceRoleId) {
     const result = await searchByLegacyId(currentUser, criteria.legacyId, page, perPage);
     const sanitizedResult = result.map((challenge) =>
@@ -2032,6 +2103,11 @@ async function searchChallenges(currentUser, criteria) {
   if (!_.isNil(criteria.approvalStatus)) {
     prismaFilter.where.AND.push({
       approvalStatus: criteria.approvalStatus.toUpperCase(),
+    });
+  }
+  if (pendingApprovalProjectIds) {
+    prismaFilter.where.AND.push({
+      projectId: { in: pendingApprovalProjectIds },
     });
   }
 
@@ -6244,6 +6320,7 @@ async function indexChallengeAndPostToKafka(updatedChallenge, track?: any, type?
 
 module.exports = {
   __testables: {
+    getPendingApprovalSearchProjectIds,
     shouldBlockChallengeLaunchForApproval,
     shouldSkipChallengeApprovalFlow,
     syncChallengeBillingAccountLock,
