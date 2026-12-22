@@ -21,6 +21,7 @@ const projectHelper = require("./project-helper");
 const m2mHelper = require("./m2m-helper");
 const { hasAdminRole } = require("./role-helper");
 const { getClient } = require("./prisma");
+const { createLookupCache, flushAllLookupCaches } = require("./lookup-cache");
 
 const DISABLED_TOPICS = new Set(constants.DisabledTopics || []);
 const PROJECT_WRITE_ACCESS_ROLES = new Set(["manager", "copilot", "customer", "write"]);
@@ -59,6 +60,75 @@ function wrapExpress(fn) {
 
 // Internal cache
 const internalCache = new NodeCache({ stdTTL: config.INTERNAL_CACHE_TTL });
+
+// Short-TTL caches for outbound lookups. Results are fetched with the M2M token, so
+// they do not depend on the caller beyond the explicit key (e.g. userId).
+const LOOKUP_CACHE_MAX_KEYS = _.get(config, "LOOKUP_CACHE.MAX_KEYS", 10000);
+const memberGroupsCache = createLookupCache({
+  name: "memberGroups",
+  ttlSeconds: _.get(config, "LOOKUP_CACHE.MEMBER_GROUPS_TTL", 60),
+  maxKeys: LOOKUP_CACHE_MAX_KEYS,
+});
+const resourceRolesCache = createLookupCache({
+  name: "resourceRoles",
+  ttlSeconds: _.get(config, "LOOKUP_CACHE.RESOURCE_ROLES_TTL", 600),
+  maxKeys: 1,
+});
+const standardizedSkillsCache = createLookupCache({
+  name: "standardizedSkills",
+  ttlSeconds: _.get(config, "LOOKUP_CACHE.STANDARDIZED_SKILLS_TTL", 600),
+  maxKeys: LOOKUP_CACHE_MAX_KEYS,
+});
+
+/**
+ * Await every promise, then return their values in order or throw the error of
+ * the first (by position, not by time) promise that rejected. Lets independent
+ * checks run concurrently while preserving the error a sequential run would throw.
+ *
+ * @param {Array<Promise|any>} promises promises (or values) in their sequential order
+ * @returns {Promise<Array>} resolved values in the same order
+ */
+async function resolveAllInOrder(promises) {
+  // Promise.allSettled is not used: the global Promise is Bluebird (app-bootstrap),
+  // whose allSettled returns inspection objects instead of { status, value }.
+  const results = await Promise.all(
+    _.map(promises, (promise) =>
+      Promise.resolve(promise).then(
+        (value) => ({ rejected: false, value }),
+        (reason) => ({ rejected: true, reason }),
+      ),
+    ),
+  );
+  const values = [];
+  for (const result of results) {
+    if (result.rejected) {
+      throw result.reason;
+    }
+    values.push(result.value);
+  }
+  return values;
+}
+
+/**
+ * Start a lookup early without risking an unhandled rejection if the caller
+ * never ends up awaiting it. Awaiting the returned promise still rejects.
+ *
+ * @param {Promise} promise the started lookup
+ * @returns {Promise} the same promise
+ */
+function startEarly(promise) {
+  if (promise && typeof promise.catch === "function") {
+    promise.catch(() => {});
+  }
+  return promise;
+}
+
+/**
+ * Flush the outbound lookup caches (member groups, projects, resource roles, skills).
+ */
+function flushLookupCaches() {
+  flushAllLookupCaches();
+}
 
 /**
  * Wrap all functions from object
@@ -575,7 +645,8 @@ async function rerateChallengeSubmitterRatings(challengeId) {
  */
 async function cancelProject(projectId, cancelReason, currentUser) {
   let payment = await getProjectPayment(projectId);
-  const project = await projectHelper.getProject(projectId, currentUser);
+  // read-modify-write: always use a fresh project, never the lookup cache
+  const project = await projectHelper.getProject(projectId, currentUser, { skipCache: true });
   if (project.status === "cancelled") return; // already canceled
   try {
     payment = await cancelPayment(payment.id);
@@ -603,8 +674,10 @@ async function cancelProject(projectId, cancelReason, currentUser) {
       },
       { headers: { Authorization: `Bearer ${token}` } },
     );
+    projectHelper.invalidateProjectCache(projectId);
     logger.debug(`helper.cancelProject: PATCH success for project ${projectId}`);
   } catch (err) {
+    projectHelper.invalidateProjectCache(projectId);
     logger.debug(
       `helper.cancelProject: error for project ${projectId} - status ${_.get(
         err,
@@ -626,7 +699,8 @@ async function activateProject(projectId, currentUser, name, description) {
   let project;
   try {
     payment = await getProjectPayment(projectId);
-    project = await projectHelper.getProject(projectId, currentUser);
+    // read-modify-write: always use a fresh project, never the lookup cache
+    project = await projectHelper.getProject(projectId, currentUser, { skipCache: true });
     if (payment.status !== "succeeded") {
       payment = await capturePayment(payment.id);
     }
@@ -664,6 +738,7 @@ async function activateProject(projectId, currentUser, name, description) {
       { headers: { Authorization: `Bearer ${token}` } },
     );
   } catch (err) {
+    projectHelper.invalidateProjectCache(projectId);
     logger.debug(
       `helper.activateProject: error for project ${projectId} - status ${_.get(
         err,
@@ -673,6 +748,7 @@ async function activateProject(projectId, currentUser, name, description) {
     );
     throw err;
   }
+  projectHelper.invalidateProjectCache(projectId);
   logger.debug(`helper.activateProject: PATCH success for project ${projectId}`);
 
   if (res.data && res.data.status === "reviewed") {
@@ -688,7 +764,8 @@ async function activateProject(projectId, currentUser, name, description) {
  * @param {*} currentUser the current user
  */
 async function updateSelfServiceProjectInfo(projectId, workItemPlannedEndDate, currentUser) {
-  const project = await projectHelper.getProject(projectId, currentUser);
+  // read-modify-write: always use a fresh project, never the lookup cache
+  const project = await projectHelper.getProject(projectId, currentUser, { skipCache: true });
   const payment = await getProjectPayment(projectId);
   const token = await m2mHelper.getM2MToken();
   const url = `${config.PROJECTS_API_URL}/${projectId}`;
@@ -711,8 +788,10 @@ async function updateSelfServiceProjectInfo(projectId, workItemPlannedEndDate, c
       },
       { headers: { Authorization: `Bearer ${token}` } },
     );
+    projectHelper.invalidateProjectCache(projectId);
     logger.debug(`helper.updateSelfServiceProjectInfo: PATCH success for project ${projectId}`);
   } catch (err) {
+    projectHelper.invalidateProjectCache(projectId);
     logger.debug(
       `helper.updateSelfServiceProjectInfo: error for project ${projectId} - status ${_.get(
         err,
@@ -725,15 +804,18 @@ async function updateSelfServiceProjectInfo(projectId, workItemPlannedEndDate, c
 }
 
 /**
- * Get resource roles
+ * Get resource roles. Successful responses are cached for
+ * LOOKUP_CACHE.RESOURCE_ROLES_TTL seconds.
  * @returns {Promise<Array>} the challenge resources
  */
 async function getResourceRoles() {
-  const token = await m2mHelper.getM2MToken();
-  const res = await axios.get(config.RESOURCE_ROLES_API_URL, {
-    headers: { Authorization: `Bearer ${token}` },
+  return resourceRolesCache.getOrLoad("all", async () => {
+    const token = await m2mHelper.getM2MToken();
+    const res = await axios.get(config.RESOURCE_ROLES_API_URL, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.data || [];
   });
-  return res.data || [];
 }
 
 /**
@@ -764,9 +846,12 @@ async function userHasFullAccess(challengeId, userId, challengeResources) {
  * Check if a user has write/full/copilot access to a project.
  * @param {Number|String} projectId the project id
  * @param {Object} currentUser the current user
+ * @param {Object} [options]
+ * @param {Boolean} [options.refreshOnDeny] re-check a cached "not a member" against a
+ * fresh project (see projectHelper.getProject)
  * @returns {Promise<Boolean>} true if user has project access
  */
-async function userHasProjectWriteAccess(projectId, currentUser) {
+async function userHasProjectWriteAccess(projectId, currentUser, options: any = {}) {
   if (!projectId || !currentUser || !currentUser.userId) {
     return false;
   }
@@ -774,7 +859,9 @@ async function userHasProjectWriteAccess(projectId, currentUser) {
     return true;
   }
   try {
-    const project = await projectHelper.getProject(projectId, currentUser);
+    const project = await projectHelper.getProject(projectId, currentUser, {
+      refreshOnDeny: _.get(options, "refreshOnDeny") === true,
+    });
     const member = _.find(
       _.get(project, "members", []),
       (m) => _.toString(m.userId) === _.toString(currentUser.userId),
@@ -799,9 +886,12 @@ async function userHasProjectWriteAccess(projectId, currentUser) {
  * Check if a user is a project manager for a project.
  * @param {Number|String} projectId the project id
  * @param {Object} currentUser the current user
+ * @param {Object} [options]
+ * @param {Object} [options.project] the project (with members) already returned by
+ * projectHelper.getProject(projectId, currentUser); avoids fetching it again
  * @returns {Promise<Boolean>} true if user has project manager access
  */
-async function userHasProjectManagerAccess(projectId, currentUser) {
+async function userHasProjectManagerAccess(projectId, currentUser, options: any = {}) {
   if (!projectId || !currentUser || !currentUser.userId) {
     return false;
   }
@@ -809,7 +899,8 @@ async function userHasProjectManagerAccess(projectId, currentUser) {
     return true;
   }
   try {
-    const project = await projectHelper.getProject(projectId, currentUser);
+    const project =
+      _.get(options, "project") || (await projectHelper.getProject(projectId, currentUser));
     const member = _.find(
       _.get(project, "members", []),
       (m) => _.toString(m.userId) === _.toString(currentUser.userId),
@@ -899,11 +990,23 @@ async function getUserGroups(userId) {
 }
 
 /**
- * Get all user groups including all parent groups for each child group
+ * Get all user groups including all parent groups for each child group.
+ * Successful responses are cached per userId for LOOKUP_CACHE.MEMBER_GROUPS_TTL seconds.
  * @param {String} userId the user id
  * @returns {Promise<Array>} the user groups
  */
 async function getCompleteUserGroupTreeIds(userId) {
+  return memberGroupsCache.getOrLoad(_.toString(userId), () =>
+    fetchCompleteUserGroupTreeIds(userId),
+  );
+}
+
+/**
+ * Fetch the user's complete group tree ids from the Groups API (uncached).
+ * @param {String} userId the user id
+ * @returns {Promise<Array<String>>} normalized group ids
+ */
+async function fetchCompleteUserGroupTreeIds(userId) {
   const token = await m2mHelper.getM2MToken();
   const url = `${config.GROUPS_API_URL}/memberGroups/${userId}`;
   logger.debug(`helper.getCompleteUserGroupTreeIds: GET ${url}`);
@@ -1237,28 +1340,29 @@ async function validateChallengeTerms(terms = []) {
   if (uniqueTerms.length === 0) {
     return [];
   }
-  const listOfTerms = [];
   const token = await m2mHelper.getM2MToken();
-  for (const term of uniqueTerms) {
-    // Get the terms details from the API
-    try {
-      await axios.get(`${config.TERMS_API_URL}/${term.id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      listOfTerms.push(term);
-    } catch (e) {
-      if (_.get(e, "response.status") === HttpStatus.NOT_FOUND) {
-        throw new errors.BadRequestError(
-          `Terms of use identified by the id ${term.id} does not exist`,
-        );
-      } else {
-        // re-throw other error
-        throw e;
+  // Validate all terms concurrently; if several fail, the error for the first term
+  // (in payload order) is thrown, as with the former sequential loop.
+  return resolveAllInOrder(
+    uniqueTerms.map(async (term) => {
+      // Get the terms details from the API
+      try {
+        await axios.get(`${config.TERMS_API_URL}/${term.id}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        return term;
+      } catch (e) {
+        if (_.get(e, "response.status") === HttpStatus.NOT_FOUND) {
+          throw new errors.BadRequestError(
+            `Terms of use identified by the id ${term.id} does not exist`,
+          );
+        } else {
+          // re-throw other error
+          throw e;
+        }
       }
-    }
-  }
-
-  return listOfTerms;
+    }),
+  );
 }
 
 /**
@@ -1529,15 +1633,25 @@ async function _ensureAccessibleForTaskChallenge(currentUser, challenge) {
 /**
  * Ensure the user can view a challenge.
  *
+ * The whitelist, group and task checks are independent, so they run
+ * concurrently; when several fail, the error of the earliest check (whitelist,
+ * then groups, then task) is thrown, matching the former sequential order.
+ *
  * @param {Object} currentUser the user who perform operation
  * @param {Object} challenge the challenge to check
+ * @param {Object} [options]
+ * @param {Boolean} [options.skipWhitelistCheck] set when the caller has already run
+ * ensureChallengeWhitelistAccess for this user and challenge
  */
-async function ensureUserCanViewChallenge(currentUser, challenge) {
-  await ensureChallengeWhitelistAccess(currentUser, challenge.id);
-  // check groups authorization
-  await ensureAccessibleByGroupsAccess(currentUser, challenge);
-  // check if user can access a challenge that is a task
-  await _ensureAccessibleForTaskChallenge(currentUser, challenge);
+async function ensureUserCanViewChallenge(currentUser, challenge, options: any = {}) {
+  const skipWhitelistCheck = _.get(options, "skipWhitelistCheck", false) === true;
+  await resolveAllInOrder([
+    skipWhitelistCheck ? undefined : ensureChallengeWhitelistAccess(currentUser, challenge.id),
+    // check groups authorization
+    ensureAccessibleByGroupsAccess(currentUser, challenge),
+    // check if user can access a challenge that is a task
+    _ensureAccessibleForTaskChallenge(currentUser, challenge),
+  ]);
 }
 
 /**
@@ -1549,15 +1663,6 @@ async function ensureUserCanViewChallenge(currentUser, challenge) {
  * @returns {Promise}
  */
 async function ensureUserCanModifyChallenge(currentUser, challenge, challengeResources) {
-  await ensureChallengeWhitelistAccess(currentUser, challenge.id);
-  // check groups authorization
-  await ensureAccessibleByGroupsAccess(currentUser, challenge);
-  // check full access
-  const isUserHasFullAccess = await userHasFullAccess(
-    challenge.id,
-    currentUser.userId,
-    challengeResources,
-  );
   const challengeCreator = _.isNil(challenge.createdBy) ? null : _.toString(challenge.createdBy);
   const currentUserId = _.isNil(currentUser.userId) ? null : _.toString(currentUser.userId);
   const currentUserHandle = currentUser.handle ? _.toLower(currentUser.handle) : null;
@@ -1566,13 +1671,30 @@ async function ensureUserCanModifyChallenge(currentUser, challenge, challengeRes
     (!!challengeCreator &&
       !!currentUserHandle &&
       _.toLower(challengeCreator) === currentUserHandle);
-  if (
-    !currentUser.isMachine &&
-    !hasAdminRole(currentUser) &&
-    !isChallengeCreator &&
-    !isUserHasFullAccess
-  ) {
-    const hasProjectWriteAccess = await userHasProjectWriteAccess(challenge.projectId, currentUser);
+  const mayNeedProjectWriteAccess =
+    !currentUser.isMachine && !hasAdminRole(currentUser) && !isChallengeCreator;
+  // Project write access is only consulted when the user lacks full access; start it
+  // alongside the other checks (it never rejects) so it does not add a round trip.
+  const projectWriteAccessPromise = mayNeedProjectWriteAccess
+    ? startEarly(userHasProjectWriteAccess(challenge.projectId, currentUser))
+    : null;
+  // whitelist, groups and full-access checks run concurrently; the first failing check
+  // in this order determines the error, as with the former sequential checks
+  const [, , isUserHasFullAccess] = await resolveAllInOrder([
+    ensureChallengeWhitelistAccess(currentUser, challenge.id),
+    // check groups authorization
+    ensureAccessibleByGroupsAccess(currentUser, challenge),
+    // check full access
+    userHasFullAccess(challenge.id, currentUser.userId, challengeResources),
+  ]);
+  if (mayNeedProjectWriteAccess && !isUserHasFullAccess) {
+    let hasProjectWriteAccess = await projectWriteAccessPromise;
+    if (!hasProjectWriteAccess) {
+      // before denying, make sure a cached project did not hide a just-added membership
+      hasProjectWriteAccess = await userHasProjectWriteAccess(challenge.projectId, currentUser, {
+        refreshOnDeny: true,
+      });
+    }
     if (!hasProjectWriteAccess) {
       throw new errors.ForbiddenError(
         "Only M2M, admin, challenge's copilot, users with full access, or project members with write/full/copilot access can perform modification.",
@@ -1782,11 +1904,44 @@ async function getMembersByHandles(handles) {
 }
 
 /**
- * Get standard skills by ids
+ * Get standard skills by ids. Skills returned by the API are cached per skill id
+ * for LOOKUP_CACHE.STANDARDIZED_SKILLS_TTL seconds; only ids missing from the
+ * cache are requested. Unknown ids are not cached.
  * @param {Array<String>} ids the skills ids
  * @returns {Object}
  */
 async function getStandSkills(ids) {
+  if (!standardizedSkillsCache.isEnabled() || _.isEmpty(ids)) {
+    return fetchStandSkills(ids);
+  }
+  const cachedSkills = [];
+  const missingIds = [];
+  _.uniq(ids || []).forEach((id) => {
+    const cached = standardizedSkillsCache.get(id);
+    if (_.isUndefined(cached)) {
+      missingIds.push(id);
+    } else {
+      cachedSkills.push(cached);
+    }
+  });
+  if (missingIds.length === 0) {
+    return cachedSkills;
+  }
+  const fetchedSkills = await fetchStandSkills(missingIds);
+  _.each(fetchedSkills, (skill) => {
+    if (skill && !_.isNil(skill.id)) {
+      standardizedSkillsCache.set(skill.id, skill);
+    }
+  });
+  return _.concat(cachedSkills, fetchedSkills);
+}
+
+/**
+ * Fetch standard skills by ids from the standardized-skills API (uncached).
+ * @param {Array<String>} ids the skills ids
+ * @returns {Promise<Array<Object>>} the skills
+ */
+async function fetchStandSkills(ids) {
   const queryBatches = [];
   const skillIdArg = "&skillId=";
   let queryString = "disablePagination=true";
@@ -2146,6 +2301,9 @@ module.exports = {
   getFromInternalCache,
   setToInternalCache,
   flushInternalCache,
+  flushLookupCaches,
+  resolveAllInOrder,
+  startEarly,
   removeNullProperties,
   getMemberTimezone,
   formatLocalizedPhaseTime,

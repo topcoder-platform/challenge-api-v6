@@ -7,6 +7,16 @@ const m2mHelper = require("./m2m-helper");
 const { hasAdminRole } = require("./role-helper");
 const errors = require("./errors");
 const logger = require("./logger");
+const { createLookupCache } = require("./lookup-cache");
+
+// Raw projects-api `GET /projects/:id?fields=members` responses. They are fetched
+// with the M2M token, so they do not depend on the caller; per-user access checks
+// are applied on every read.
+const projectCache = createLookupCache({
+  name: "projectWithMembers",
+  ttlSeconds: _.get(config, "LOOKUP_CACHE.PROJECT_TTL", 60),
+  maxKeys: _.get(config, "LOOKUP_CACHE.MAX_KEYS", 10000),
+});
 
 /**
  * Normalizes billing-account markup to the multiplier format persisted on
@@ -92,18 +102,26 @@ function normalizeOptionalNumber(rawValue) {
 
 class ProjectHelper {
   /**
-   * Get Project Details.
-   * Requests project members explicitly so caller membership can be validated.
-   * @param {String} projectId the project id
-   * @param {String} currentUser the user
+   * Fetch `GET /projects/:id?fields=members` with the M2M token. Successful
+   * responses are cached per project id for LOOKUP_CACHE.PROJECT_TTL seconds.
+   * Errors propagate unchanged and are not cached.
    *
-   * @returns {Promise<object>} the project details
+   * @param {String|Number} projectId the project id
+   * @param {Object} [options]
+   * @param {Boolean} [options.skipCache] bypass (and refresh) the cached entry
+   * @returns {Promise<{ data: object, fromCache: boolean }>} response-like object with the
+   * project data; `fromCache` is true when no request was made by this call
    */
-  async getProject(projectId, currentUser) {
-    const token = await m2mHelper.getM2MToken();
-    const url = `${config.PROJECTS_API_URL}/${projectId}`;
-    logger.debug(`projectHelper.getProject: GET ${url}`);
-    try {
+  async getProjectWithMembers(projectId, options: any = {}) {
+    if (_.get(options, "skipCache") === true) {
+      projectCache.del(projectId);
+    }
+    let fetched = false;
+    const data = await projectCache.getOrLoad(projectId, async () => {
+      fetched = true;
+      const token = await m2mHelper.getM2MToken();
+      const url = `${config.PROJECTS_API_URL}/${projectId}`;
+      logger.debug(`projectHelper.getProject: GET ${url}`);
       const res = await axios.get(url, {
         headers: { Authorization: `Bearer ${token}` },
         // projects-api-v6 omits members unless explicitly requested.
@@ -112,6 +130,38 @@ class ProjectHelper {
       logger.debug(
         `projectHelper.getProject: response status ${res.status} for project ${projectId}`
       );
+      return res.data;
+    });
+    return { data, fromCache: !fetched };
+  }
+
+  /**
+   * Drop the cached project so the next lookup fetches it again (call after
+   * modifying the project).
+   * @param {String|Number} projectId the project id
+   */
+  invalidateProjectCache(projectId) {
+    projectCache.del(projectId);
+  }
+
+  /**
+   * Get Project Details.
+   * Requests project members explicitly so caller membership can be validated.
+   * The projects-api response may be served from a short-TTL cache; the caller's
+   * membership check is always evaluated.
+   * @param {String} projectId the project id
+   * @param {String} currentUser the user
+   * @param {Object} [options]
+   * @param {Boolean} [options.skipCache] fetch a fresh copy (use for read-modify-write)
+   * @param {Boolean} [options.refreshOnDeny] when a cached copy says the caller is not a
+   * member, re-check against a fresh copy before denying (use where a denial fails a
+   * write, so a just-added member is not rejected because of the cache)
+   *
+   * @returns {Promise<object>} the project details
+   */
+  async getProject(projectId, currentUser, options: any = {}) {
+    try {
+      const res = await this.getProjectWithMembers(projectId, options);
       if (currentUser.isMachine || hasAdminRole(currentUser)) {
         return res.data;
       }
@@ -127,6 +177,9 @@ class ProjectHelper {
           (m) => _.toString(m.userId) === _.toString(currentUser.userId)
         )
       ) {
+        if (res.fromCache && _.get(options, "refreshOnDeny") === true) {
+          return await this.getProject(projectId, currentUser, { skipCache: true });
+        }
         throw new errors.ForbiddenError(`You don't have access to project with ID: ${projectId}`);
       }
       return res.data;

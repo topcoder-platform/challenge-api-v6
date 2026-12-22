@@ -7,6 +7,7 @@ const moment = require("moment");
 const errors = require("./errors");
 const config = require("config");
 const helper = require("./helper");
+const projectHelper = require("./project-helper");
 const phaseHelper = require("./phase-helper");
 const axios = require("axios");
 const { getM2MToken } = require("./m2m-helper");
@@ -60,40 +61,9 @@ class ChallengeHelper {
    * @param {String} currentUser the user
    */
   static async ensureProjectExist(projectId, currentUser) {
-    const token = await getM2MToken();
-    const url = `${config.PROJECTS_API_URL}/${projectId}`;
-    try {
-      const res = await axios.get(url, {
-        headers: { Authorization: `Bearer ${token}` },
-        // projects-api-v6 omits members unless explicitly requested.
-        params: { fields: "members" },
-      });
-      if (currentUser.isMachine || hasAdminRole(currentUser)) {
-        return res.data;
-      }
-      if (
-        _.get(res, "data.type") === "self-service" &&
-        _.includes(config.SELF_SERVICE_WHITELIST_HANDLES, currentUser.handle.toLowerCase())
-      ) {
-        return res.data;
-      }
-      if (
-        !_.find(
-          _.get(res, "data.members", []),
-          (m) => _.toString(m.userId) === _.toString(currentUser.userId)
-        )
-      ) {
-        throw new errors.ForbiddenError(`You don't have access to project with ID: ${projectId}`);
-      }
-      return res.data;
-    } catch (err) {
-      if (_.get(err, "response.status") === HttpStatus.NOT_FOUND) {
-        throw new errors.BadRequestError(`Project with id: ${projectId} doesn't exist`);
-      } else {
-        // re-throw other error
-        throw err;
-      }
-    }
+    // Same lookup and membership rules as projectHelper.getProject, which shares the
+    // short-TTL project cache (a cached "not a member" is re-checked before denying).
+    return projectHelper.getProject(projectId, currentUser, { refreshOnDeny: true });
   }
 
   /**

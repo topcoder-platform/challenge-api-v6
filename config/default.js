@@ -191,6 +191,21 @@ module.exports = {
   ZENDESK_DEFAULT_PRIORITY: process.env.ZENDESK_DEFAULT_PRIORITY || "high",
   INTERNAL_CACHE_TTL: process.env.INTERNAL_CACHE_TTL || 1800,
 
+  // Short-lived in-process caches for outbound lookups (TTL in seconds, 0 disables a cache).
+  // Only successful responses are cached; results are cloned on read.
+  LOOKUP_CACHE: {
+    // groups-api /memberGroups/:userId (group tree used for challenge visibility), keyed by userId
+    MEMBER_GROUPS_TTL: _.toNumber(process.env.MEMBER_GROUPS_CACHE_TTL || 60),
+    // projects-api GET /projects/:id?fields=members (raw M2M response), keyed by projectId
+    PROJECT_TTL: _.toNumber(process.env.PROJECT_CACHE_TTL || 60),
+    // resources-api resource roles (global list)
+    RESOURCE_ROLES_TTL: _.toNumber(process.env.RESOURCE_ROLES_CACHE_TTL || 600),
+    // standardized-skills skills, keyed by skill id
+    STANDARDIZED_SKILLS_TTL: _.toNumber(process.env.STANDARDIZED_SKILLS_CACHE_TTL || 600),
+    // upper bound on entries per cache; new entries are not cached once reached
+    MAX_KEYS: _.toNumber(process.env.LOOKUP_CACHE_MAX_KEYS || 10000),
+  },
+
   SKIP_PROJECT_ID_BY_TIMLINE_TEMPLATE_ID:
     process.env.SKIP_PROJECT_ID_BY_TIMLINE_TEMPLATE_ID || "517e76b0-8824-4e72-9b48-a1ebde1793a8",
 
