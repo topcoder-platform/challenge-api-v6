@@ -208,6 +208,8 @@ describe("challenge service unit tests", () => {
   });
 
   beforeEach(() => {
+    // tests stub outbound lookups per case; never serve a previous case's cached result
+    helper.flushLookupCaches();
     billingLockRequests = [];
     originalLockChallengeBillingAccountAmount = projectHelper.lockChallengeBillingAccountAmount;
     projectHelper.lockChallengeBillingAccountAmount = async (request) => {

@@ -743,7 +743,21 @@ function shouldBlockChallengeLaunchForApproval(
   );
 }
 
-async function userCanApproveChallengeBudget(currentUser, challengeOrProjectId) {
+/**
+ * Whether the caller may approve/reject challenge budgets for a project.
+ *
+ * @param {Object} currentUser the caller
+ * @param {Object|Number|String} challengeOrProjectId challenge (uses its projectId) or project id
+ * @param {Object} [options]
+ * @param {Object} [options.project] project already fetched for this caller via
+ * projectHelper.getProject (with members), reused instead of fetching it again
+ * @returns {Promise<Boolean>} true when the caller can approve budgets
+ */
+async function userCanApproveChallengeBudget(
+  currentUser,
+  challengeOrProjectId,
+  options: any = {},
+) {
   if (!currentUser) {
     return false;
   }
@@ -756,6 +770,10 @@ async function userCanApproveChallengeBudget(currentUser, challengeOrProjectId) 
     ? _.get(challengeOrProjectId, "projectId")
     : challengeOrProjectId;
 
+  const project = _.get(options, "project");
+  if (project) {
+    return helper.userHasProjectManagerAccess(projectId, currentUser, { project });
+  }
   return helper.userHasProjectManagerAccess(projectId, currentUser);
 }
 
@@ -1299,12 +1317,58 @@ async function ensureAIPhaseCanBeClosed(challengeId, phaseName = 'AI Screening')
 }
 
 /**
+ * Collect the unique standardized-skill ids referenced by challenges, in the same
+ * order enrichSkillsData / enrichSkillsDataBulk derive them. Works on both raw
+ * Prisma records (`skillId`) and converted responses (`id`).
+ * @param {Array<Object>} challenges
+ * @returns {Array<String>} unique skill ids
+ */
+function collectSkillIds(challenges) {
+  return _(challenges || [])
+    .filter((challenge) => Array.isArray(challenge.skills) && challenge.skills.length > 0)
+    .flatMap((challenge) =>
+      challenge.skills.map((skill) => skill.skillId || skill.id).filter((id) => !_.isNil(id)),
+    )
+    .uniq()
+    .value();
+}
+
+/**
+ * Load a skillId -> skill lookup from the standardized skills API without
+ * throwing, so it can be started before other work and awaited later.
+ * @param {Array<String>} skillIds
+ * @returns {Promise<{lookup?: Map<string, Object>, error?: Error}>} the lookup, or the error
+ */
+async function loadSkillLookup(skillIds) {
+  if (!skillIds || skillIds.length === 0) {
+    return {};
+  }
+  try {
+    const standSkills = await helper.getStandSkills(skillIds);
+    const lookup = new Map();
+    standSkills.forEach((skill) => {
+      if (skill && skill.id) {
+        lookup.set(skill.id, skill);
+      }
+    });
+    return { lookup };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/**
  * Enrich skills data with full details from standardized skills API.
  * @param {Object} challenge the challenge object
  * @param {Object} [options]
  * @param {Map<string, Object>} [options.skillLookup] optional map of skillId -> skill payload
+ * @param {Error} [options.skillLookupError] error from a lookup the caller already attempted;
+ * the fallback (id + name only) is applied without another API call
  */
-async function enrichSkillsData(challenge, { skillLookup }: { skillLookup?: any } = {}) {
+async function enrichSkillsData(
+  challenge,
+  { skillLookup, skillLookupError }: { skillLookup?: any; skillLookupError?: any } = {},
+) {
   if (!Array.isArray(challenge.skills) || challenge.skills.length === 0) {
     return;
   }
@@ -1321,16 +1385,12 @@ async function enrichSkillsData(challenge, { skillLookup }: { skillLookup?: any 
 
   let lookup = skillLookup;
   if (!lookup) {
-    try {
-      const standSkills = await helper.getStandSkills(skillIds);
-      lookup = new Map();
-      standSkills.forEach((skill) => {
-        if (skill && skill.id) {
-          lookup.set(skill.id, skill);
-        }
-      });
-    } catch (error) {
-      logger.error("Failed to enrich skills data:", error);
+    let lookupError = skillLookupError;
+    if (!lookupError) {
+      ({ lookup, error: lookupError } = await loadSkillLookup(skillIds));
+    }
+    if (lookupError) {
+      logger.error("Failed to enrich skills data:", lookupError);
       challenge.skills = challenge.skills.map((skill) => ({
         id: skill.skillId || skill.id,
         name: skill.name || "",
@@ -1380,8 +1440,14 @@ async function enrichSkillsData(challenge, { skillLookup }: { skillLookup?: any 
 /**
  * Enrich skills for a list of challenges using a single lookup call when possible.
  * @param {Array<Object>} challenges
+ * @param {Object} [options]
+ * @param {Promise<{lookup?: Map, error?: Error}>} [options.prefetchedLookup] result of
+ * loadSkillLookup(collectSkillIds(challenges)) started earlier by the caller
  */
-async function enrichSkillsDataBulk(challenges) {
+async function enrichSkillsDataBulk(
+  challenges,
+  { prefetchedLookup }: { prefetchedLookup?: Promise<any> } = {},
+) {
   const challengesWithSkills = challenges.filter(
     (challenge) => Array.isArray(challenge.skills) && challenge.skills.length > 0,
   );
@@ -1390,27 +1456,16 @@ async function enrichSkillsDataBulk(challenges) {
     return;
   }
 
-  const uniqueSkillIds = _(challengesWithSkills)
-    .flatMap((challenge) =>
-      challenge.skills.map((skill) => skill.skillId || skill.id).filter((id) => !_.isNil(id)),
-    )
-    .uniq()
-    .value();
+  const uniqueSkillIds = collectSkillIds(challengesWithSkills);
 
   if (uniqueSkillIds.length === 0) {
     return;
   }
 
-  let lookup = null;
-  try {
-    const standSkills = await helper.getStandSkills(uniqueSkillIds);
-    lookup = new Map();
-    standSkills.forEach((skill) => {
-      if (skill && skill.id) {
-        lookup.set(skill.id, skill);
-      }
-    });
-  } catch (error) {
+  const { lookup, error } = prefetchedLookup
+    ? await prefetchedLookup
+    : await loadSkillLookup(uniqueSkillIds);
+  if (error) {
     logger.error("Failed to enrich skills data in bulk:", error);
     await Promise.all(challengesWithSkills.map((challenge) => enrichSkillsData(challenge)));
     return;
@@ -2434,21 +2489,26 @@ async function searchChallenges(currentUser, criteria) {
     currentUser && !_isMachineToken && !_hasAdminRole && !isSelfMemberSearch,
   );
 
-  let hasProjectManagerAccessForSearch = false;
-  if (currentUser && !_hasAdminRole && !_isMachineToken && !_.isNil(criteria.projectId)) {
-    hasProjectManagerAccessForSearch = await helper.userHasProjectManagerAccess(
-      criteria.projectId,
-      currentUser,
-    );
-  }
+  // The project-manager check (never rejects) and the group tree lookup are
+  // independent, so run them concurrently.
+  const projectManagerAccessPromise =
+    currentUser && !_hasAdminRole && !_isMachineToken && !_.isNil(criteria.projectId)
+      ? helper.userHasProjectManagerAccess(criteria.projectId, currentUser)
+      : false;
+  const accessibleGroupsStart = Date.now();
+  const accessibleGroupsPromise = shouldApplyGroupVisibilityFilter
+    ? helper.getCompleteUserGroupTreeIds(currentUser.userId)
+    : null;
+  const [hasProjectManagerAccessForSearch, rawAccessibleGroups] = await helper.resolveAllInOrder([
+    projectManagerAccessPromise,
+    accessibleGroupsPromise,
+  ]);
 
   let groupsToFilter = [];
   let accessibleGroups = [];
   let accessibleGroupsSet = new Set();
 
   if (shouldApplyGroupVisibilityFilter) {
-    const accessibleGroupsStart = Date.now();
-    const rawAccessibleGroups = await helper.getCompleteUserGroupTreeIds(currentUser.userId);
     accessibleGroups = normalizeGroupIdList(rawAccessibleGroups);
     accessibleGroupsSet = new Set(accessibleGroups);
     markTiming("loaded-accessible-groups", {
@@ -2707,15 +2767,27 @@ async function searchChallenges(currentUser, criteria) {
           .filter((challenge) => !!challenge);
       }
     } else {
+      // count and page fetch are independent; run them concurrently. On failure the
+      // count is still applied when it succeeded, and the count error wins, as before.
       const countStart = Date.now();
-      total = await prisma.challenge.count({ ...prismaFilter });
-      markTiming("count", { durationMs: Date.now() - countStart, total });
-      const findManyStart = Date.now();
-      challenges = await prisma.challenge.findMany(prismaQuery);
-      markTiming("findMany", {
-        durationMs: Date.now() - findManyStart,
-        resultCount: challenges.length,
-      });
+      const findManyStart = countStart;
+      const countPromise = helper.startEarly(
+        prisma.challenge.count({ ...prismaFilter }).then((value) => {
+          markTiming("count", { durationMs: Date.now() - countStart, total: value });
+          return value;
+        }),
+      );
+      const findManyPromise = helper.startEarly(
+        prisma.challenge.findMany(prismaQuery).then((value) => {
+          markTiming("findMany", {
+            durationMs: Date.now() - findManyStart,
+            resultCount: value.length,
+          });
+          return value;
+        }),
+      );
+      total = await countPromise;
+      challenges = await findManyPromise;
     }
 
     const taskSyncTargets = challenges.filter((challenge) => {
@@ -2735,17 +2807,21 @@ async function searchChallenges(currentUser, criteria) {
       });
     }
 
+    // The skills lookup only depends on the skill ids, so it runs alongside the
+    // review/forum counts instead of after them.
+    const enrichStart = Date.now();
+    const prefetchedSkillLookup = loadSkillLookup(collectSkillIds(challenges));
     await Promise.all([
       applyLatestSubmissionCounts(challenges),
       applyForumPostCounts(challenges),
+      prefetchedSkillLookup,
     ]);
 
     challenges.forEach((challenge) => {
       prismaHelper.convertModelToResponse(challenge);
     });
 
-    const enrichStart = Date.now();
-    await enrichSkillsDataBulk(challenges);
+    await enrichSkillsDataBulk(challenges, { prefetchedLookup: prefetchedSkillLookup });
     markTiming("enrichSkillsDataBulk", { durationMs: Date.now() - enrichStart });
 
     challenges.forEach((challenge) => {
@@ -2920,6 +2996,24 @@ async function createChallenge(currentUser, challenge, userToken) {
     });
 
   logger.info(`createChallenge: start ${buildLogContext()}`);
+
+  // Independent outbound lookups (project, billing account, terms) are started up
+  // front so they overlap with request validation. Each is awaited at the point the
+  // sequential flow used it, so the first error thrown is unchanged.
+  const startProjectLookups = (projectId) => ({
+    projectId,
+    // a cached "not a member" is re-checked against a fresh copy before failing the create
+    project: helper.startEarly(
+      projectHelper.getProject(projectId, currentUser, { refreshOnDeny: true }),
+    ),
+    billing: helper.startEarly(projectHelper.getProjectBillingInformation(projectId)),
+  });
+  let projectLookups = challenge.projectId ? startProjectLookups(challenge.projectId) : null;
+  const termsToValidate = challenge.terms;
+  const validatedTermsPromise = helper.startEarly(
+    helper.validateChallengeTerms(termsToValidate || []),
+  );
+
   logger.debug(`createChallenge: validating request payload ${buildLogContext()}`);
   await challengeHelper.validateCreateChallengeRequest(currentUser, challenge);
   logger.debug(`createChallenge: request payload validated ${buildLogContext()}`);
@@ -2959,6 +3053,8 @@ async function createChallenge(currentUser, challenge, userToken) {
   }
 
   /** Ensure project exists, and set direct project id, billing account id & markup */
+  // project fetched (and access-checked) for the current user; reused for the budget check
+  let fetchedProject = null;
   if (challengeHelper.isProjectIdRequired(challenge.timelineTemplateId) || challenge.projectId) {
     const { projectId } = challenge;
 
@@ -2968,7 +3064,12 @@ async function createChallenge(currentUser, challenge, userToken) {
     }
 
     logger.debug(`createChallenge: fetching project details ${buildLogContext()}`);
-    const { directProjectId } = await projectHelper.getProject(projectId, currentUser);
+    if (!projectLookups || projectLookups.projectId !== projectId) {
+      projectLookups = startProjectLookups(projectId);
+    }
+    const project = await projectLookups.project;
+    fetchedProject = { projectId, project };
+    const { directProjectId } = project;
     let normalizedDirectProjectId = directProjectId;
     if (!_.isNil(directProjectId)) {
       normalizedDirectProjectId = _.toNumber(directProjectId);
@@ -2982,8 +3083,7 @@ async function createChallenge(currentUser, challenge, userToken) {
       `createChallenge: fetched project details (directProjectId=${normalizedDirectProjectId}) ${buildLogContext()}`,
     );
     logger.debug(`createChallenge: fetching billing information ${buildLogContext()}`);
-    const { billingAccountId, markup } =
-      await projectHelper.getProjectBillingInformation(projectId);
+    const { billingAccountId, markup } = await projectLookups.billing;
     logger.debug(
       `createChallenge: billing information retrieved (hasAccount=${
         billingAccountId !== null && billingAccountId !== undefined
@@ -3017,7 +3117,12 @@ async function createChallenge(currentUser, challenge, userToken) {
 
   if (!skipsChallengeApprovalFlow) {
     const requestedApprovalStatus = normalizeApprovalStatus(challenge.approvalStatus);
-    const canApproveChallengeBudget = await userCanApproveChallengeBudget(currentUser, challenge);
+    const canApproveChallengeBudget = await userCanApproveChallengeBudget(currentUser, challenge, {
+      project:
+        fetchedProject && fetchedProject.projectId === challenge.projectId
+          ? fetchedProject.project
+          : undefined,
+    });
 
     if (!requestedApprovalStatus) {
       challenge.approvalStatus = CHALLENGE_APPROVAL_STATUS.PENDING_APPROVAL;
@@ -3155,7 +3260,11 @@ async function createChallenge(currentUser, challenge, userToken) {
       0,
     )}) ${buildLogContext()}`,
   );
-  challenge.terms = await helper.validateChallengeTerms(challenge.terms || []);
+  // terms are not modified before this point; reuse the validation started up front
+  challenge.terms =
+    challenge.terms === termsToValidate
+      ? await validatedTermsPromise
+      : await helper.validateChallengeTerms(challenge.terms || []);
   logger.debug(`createChallenge: challenge terms validated ${buildLogContext()}`);
 
   // default the descriptionFormat
@@ -3500,16 +3609,44 @@ async function getChallenge(currentUser, id, checkIfExists?: any) {
   if (checkIfExists) {
     return _.pick(challenge, ["id", "legacyId"]);
   }
-  await helper.ensureUserCanViewChallenge(currentUser, challenge);
+
+  // Start the independent outbound lookups now so they overlap with the access
+  // checks below. None of them reject (failures resolve to a fallback value), and
+  // their results are only used once the access checks have passed.
+  const isInteractiveNonAdmin =
+    !!currentUser && !currentUser.isMachine && !hasAdminRole(currentUser);
+  const skillLookupPromise = loadSkillLookup(collectSkillIds([challenge]));
+  const projectWriteAccessPromise = isInteractiveNonAdmin
+    ? helper.startEarly(helper.userHasProjectWriteAccess(challenge.projectId, currentUser))
+    : null;
+  // Member resources are only needed for a non-empty privateDescription when the task
+  // is not assigned (assignment can only become true during the access checks) and
+  // the caller lacks project write access.
+  const preCheckTaskInfo = helper.getTaskInfo(challenge);
+  const memberResourcesPromise =
+    isInteractiveNonAdmin &&
+    !_.isEmpty(challenge.privateDescription) &&
+    (!preCheckTaskInfo.isTask || !preCheckTaskInfo.isAssigned)
+      ? helper.startEarly(
+          helper.listResourcesByMemberAndChallenge(currentUser.userId, challenge.id),
+        )
+      : null;
+
+  // The whitelist check above already ran for this user and challenge.
+  await helper.ensureUserCanViewChallenge(currentUser, challenge, { skipWhitelistCheck: true });
   const taskInfo = helper.getTaskInfo(challenge);
+
+  // Review/forum counts only add response fields; start them while the remaining
+  // access-dependent lookups complete.
+  const countsPromise = Promise.all([
+    applyLatestSubmissionCounts([challenge]),
+    applyForumPostCounts([challenge]),
+  ]);
 
   // Remove privateDescription for unregistered users
   if (currentUser) {
     if (!currentUser.isMachine && !hasAdminRole(currentUser)) {
-      const hasProjectWriteAccess = await helper.userHasProjectWriteAccess(
-        challenge.projectId,
-        currentUser,
-      );
+      const hasProjectWriteAccess = await projectWriteAccessPromise;
 
       if (!hasProjectWriteAccess) {
         _.unset(challenge, "billing");
@@ -3519,10 +3656,8 @@ async function getChallenge(currentUser, id, checkIfExists?: any) {
         _.unset(challenge, "privateDescription");
       } else if (!taskInfo.isTask || !taskInfo.isAssigned) {
         if (!hasProjectWriteAccess) {
-          const memberResources = await helper.listResourcesByMemberAndChallenge(
-            currentUser.userId,
-            challenge.id,
-          );
+          const memberResources = await (memberResourcesPromise ||
+            helper.listResourcesByMemberAndChallenge(currentUser.userId, challenge.id));
           if (_.isEmpty(memberResources)) {
             _.unset(challenge, "privateDescription");
           }
@@ -3550,15 +3685,15 @@ async function getChallenge(currentUser, id, checkIfExists?: any) {
     _.unset(challenge, "payments");
   }
 
-  await Promise.all([
-    applyLatestSubmissionCounts([challenge]),
-    applyForumPostCounts([challenge]),
+  const [, { lookup: skillLookup, error: skillLookupError }] = await Promise.all([
+    countsPromise,
+    skillLookupPromise,
   ]);
 
   prismaHelper.convertModelToResponse(challenge);
 
   // Enrich skills data with full details from standardized skills API
-  await enrichSkillsData(challenge);
+  await enrichSkillsData(challenge, { skillLookup, skillLookupError });
 
   enrichChallengeForResponse(challenge, challenge.track, challenge.type);
 
@@ -4096,6 +4231,19 @@ async function updateChallenge(currentUser, challengeId, data, options: any = {}
   enrichChallengeForResponse(challenge);
   prismaHelper.convertModelToResponse(challenge);
   ensureTerminalTestChallengeMetadataIsUnchanged(challenge, data);
+
+  // Start the independent outbound lookups (billing account, budget-approval
+  // permission, challenge resources) together. Each is awaited where the sequential
+  // flow used it, so the first error thrown is unchanged.
+  const projectIdRequired = challengeHelper.isProjectIdRequired(challenge.timelineTemplateId);
+  const billingInformationPromise = projectIdRequired
+    ? helper.startEarly(projectHelper.getProjectBillingInformation(_.get(challenge, "projectId")))
+    : null;
+  const canApproveChallengeBudgetPromise = helper.startEarly(
+    userCanApproveChallengeBudget(currentUser, challenge),
+  );
+  const challengeResourcesPromise = helper.startEarly(helper.getChallengeResources(challengeId));
+
   const originalChallengePhases = _.cloneDeep(challenge.phases || []);
   const auditUserId = _.toString(currentUser.userId);
   const payloadIncludesTerms =
@@ -4105,7 +4253,7 @@ async function updateChallenge(currentUser, challengeId, data, options: any = {}
   // No conversion needed - values are already in dollars in the database
 
   let projectId, billingAccountId, markup, billingAccountActive, billingAccountEndDate;
-  if (challengeHelper.isProjectIdRequired(challenge.timelineTemplateId)) {
+  if (projectIdRequired) {
     projectId = _.get(challenge, "projectId");
 
     logger.debug(
@@ -4116,7 +4264,7 @@ async function updateChallenge(currentUser, challengeId, data, options: any = {}
       markup,
       active: billingAccountActive,
       endDate: billingAccountEndDate,
-    } = await projectHelper.getProjectBillingInformation(projectId));
+    } = await billingInformationPromise);
     logger.debug(
       `updateChallenge(${challengeId}): billing lookup complete (hasAccount=${
         billingAccountId != null
@@ -4165,7 +4313,7 @@ async function updateChallenge(currentUser, challengeId, data, options: any = {}
   const sanitizedIncludesTerms = Object.prototype.hasOwnProperty.call(data, "terms");
   const shouldReplaceTerms =
     sanitizedIncludesTerms || (payloadIncludesTerms && originalTermsValue === null);
-  const canApproveChallengeBudget = await userCanApproveChallengeBudget(currentUser, challenge);
+  const canApproveChallengeBudget = await canApproveChallengeBudgetPromise;
   const requestedApprovalStatus = normalizeApprovalStatus(data.approvalStatus);
   const prizeSetsUpdated =
     Array.isArray(data.prizeSets) && isDifferentPrizeSets(data.prizeSets, challenge.prizeSets);
@@ -4236,7 +4384,7 @@ async function updateChallenge(currentUser, challengeId, data, options: any = {}
   logger.debug(`Sanitized Data: ${JSON.stringify(data)}`);
 
   logger.debug(`updateChallenge(${challengeId}): fetching challenge resources`);
-  const challengeResources = await helper.getChallengeResources(challengeId);
+  const challengeResources = await challengeResourcesPromise;
   logger.debug(
     `updateChallenge(${challengeId}): fetched ${challengeResources.length} challenge resources`,
   );

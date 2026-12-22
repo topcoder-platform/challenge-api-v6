@@ -99,6 +99,7 @@ describe('challenge phase service unit tests', () => {
     await reviewClient.$executeRawUnsafe(`TRUNCATE TABLE "${reviewSchema}"."submission"`)
   }
   before(async () => {
+    helper.flushLookupCaches()
     originalAxiosGet = axios.get
     originalGetM2MToken = m2mHelper.getM2MToken
     m2mHelper.getM2MToken = async () => 'test-token'
@@ -177,6 +178,7 @@ describe('challenge phase service unit tests', () => {
   after(async () => {
     challengeService.indexChallengeAndPostToKafka = originalIndexChallengeAndPostToKafka
     axios.get = originalAxiosGet
+    helper.flushLookupCaches()
     m2mHelper.getM2MToken = originalGetM2MToken
 
     if (reviewClient) {
