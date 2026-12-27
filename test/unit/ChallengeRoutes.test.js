@@ -77,4 +77,14 @@ describe("Challenge route access", () => {
     ).to.equal(false);
     expect(authUser.isMachine).to.equal(undefined);
   });
+
+  it("requires a member JWT for support requests, which create Zendesk tickets", () => {
+    const def = routes["/challenges/support-requests"].post;
+    expect(def.auth).to.equal("jwt");
+    // No scopes: machine tokens cannot open tickets on behalf of an arbitrary email.
+    expect(def.scopes).to.equal(undefined);
+    expect(
+      __testables.normalizeM2MAuthUser(def, { isMachine: true, scopes: ["all:challenges"] }),
+    ).to.equal(false);
+  });
 });

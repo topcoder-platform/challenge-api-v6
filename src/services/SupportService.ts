@@ -10,14 +10,14 @@ const logger = require("../common/logger");
 
 /**
  * Create a request in zendesk
- * @param {Object} currentUser the current user
+ * @param {Object} currentUser the signed-in member (the route requires a user JWT)
  * @param {Object} request the request
  * @returns {Object} the search result
  */
 async function createRequest(currentUser, request) {
   let subject;
   if (request.isSelfService) {
-    subject += "Self-Service customer support request";
+    subject = "Self-Service customer support request";
   } else {
     subject = "General support request";
   }
@@ -31,7 +31,7 @@ async function createRequest(currentUser, request) {
     },
     subject,
     comment: {
-      body: request.question,
+      body: withSubmitter(request.question, currentUser),
     },
     priority: config.ZENDESK_DEFAULT_PRIORITY,
     ...(request.isSelfService && config.ZENDESK_CUSTOM_FIELD_TAG_ID
@@ -45,6 +45,22 @@ async function createRequest(currentUser, request) {
         }
       : {}),
   });
+}
+
+/**
+ * Appends the signed-in member's identity so support staff can see who opened the ticket,
+ * whatever requester email was entered.
+ * @param {String} question the question text
+ * @param {Object} currentUser the authenticated user
+ * @returns {String} the ticket body
+ */
+function withSubmitter(question, currentUser) {
+  const handle = _.get(currentUser, "handle");
+  const userId = _.get(currentUser, "userId");
+  if (!handle && !userId) {
+    return question;
+  }
+  return `${question}\n\n---\nSubmitted by Topcoder member ${handle || "(unknown handle)"} (user ID ${userId || "unknown"})`;
 }
 
 createRequest.schema = {

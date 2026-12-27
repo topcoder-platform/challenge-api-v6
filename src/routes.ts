@@ -71,6 +71,10 @@ module.exports = {
     post: {
       controller: "SupportController",
       method: "createRequest",
+      // Signed-in members only: the request becomes a Zendesk ticket that emails the given
+      // requester address, so an anonymous route is an open spam/email relay. Every UI caller
+      // (platform-ui ContactSupportForm) is already behind login. No scopes, so M2M is refused.
+      auth: "jwt",
     },
   },
   "/challenges/health": {
