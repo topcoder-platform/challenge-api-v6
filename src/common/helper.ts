@@ -1776,7 +1776,6 @@ async function getGroupById(groupId) {
  */
 async function getChallengeSubmissions(challengeId) {
   const token = await m2mHelper.getM2MToken();
-  console.log(`Token: ${token}`);
   let allSubmissions = [];
   // get search is paginated, we need to get all pages' data
   let page = 1;
